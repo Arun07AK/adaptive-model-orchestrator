@@ -44,10 +44,9 @@ class OrchestratorLM(LM):
         results: list[tuple[float, bool]] = []
         for request in requests:
             context, continuation = request.args
-            full_prompt = context + continuation
 
             orchestrator_result = self._loop.run_until_complete(
-                self._pipeline.run(full_prompt)
+                self._pipeline.run(context)
             )
 
             generated = orchestrator_result.text.strip().lower()
