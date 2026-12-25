@@ -42,3 +42,17 @@ async def test_generate_calls_litellm(groq_model):
     assert result.model_used == "llama-3.3-70b"
     assert result.token_count == 7
     assert result.latency_ms > 0
+
+
+@pytest.mark.asyncio
+async def test_generate_does_not_wait_after_the_last_attempt(groq_model):
+    failing = AsyncMock(side_effect=RuntimeError("429 rate limit"))
+    with (
+        patch("src.models.api.acompletion", failing),
+        patch("src.models.api.asyncio.sleep", new_callable=AsyncMock) as sleep,
+        pytest.raises(RuntimeError, match="429"),
+    ):
+        await LiteLLMBackend().generate(model=groq_model, prompt="q")
+
+    assert failing.await_count == 12
+    assert sleep.await_count == 11

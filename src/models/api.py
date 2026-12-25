@@ -56,7 +56,7 @@ class LiteLLMBackend:
                     or "service unavailable" in err or "internal_server_error" in err
                     or "500" in str(e)
                 )
-                if is_retryable:
+                if is_retryable and attempt < _MAX_RETRIES - 1:
                     # Longer waits for queue/high-traffic errors (Cerebras burst limits)
                     is_queue = "queue" in err or "high traffic" in err
                     if is_queue:
@@ -65,8 +65,6 @@ class LiteLLMBackend:
                     else:
                         wait = 3 * (attempt + 1)   # 3s, 6s, 9s, 12s, 15s
                     await asyncio.sleep(wait)
-                    if attempt == _MAX_RETRIES - 1:
-                        raise
                 else:
                     raise
         elapsed_ms = (time.perf_counter() - start) * 1000
