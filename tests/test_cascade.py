@@ -2,6 +2,7 @@ import pytest
 from src.orchestrator.cascade import (
     CascadePipeline,
     CrossModelConsistencyScorer,
+    CrossModelPipeline,
     SelectiveReviewPipeline,
     SelfConsistencyScorer,
     _normalize_answer,
@@ -128,6 +129,38 @@ async def test_selective_review_no_escalation():
     result = await pipeline.run("What is 2+2?")
     assert not result.escalated
     assert pipeline.review_count == 0
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("reply", [
+    "",
+    "<think>Is it A? The numbers give 12",
+    "I don't know.",
+    "I cannot determine the answer",
+])
+async def test_replies_without_an_answer_are_not_agreement(reply):
+    backend = MockBackend(default_response=reply)
+    pipeline = CrossModelPipeline(
+        executor=Executor(backends={"mock": backend}),
+        model_a=_make_model("a"), model_b=_make_model("b"),
+        senior_reviewer=_make_model("senior"), analyzer=TaskAnalyzer(),
+    )
+    selective = SelectiveReviewPipeline(
+        executor=Executor(backends={"mock": backend}),
+        specialist_selector=lambda d: _make_model("a"),
+        senior_reviewer=_make_model("senior"), analyzer=TaskAnalyzer(),
+    )
+
+    assert (await pipeline.run("q?")).escalated
+    assert "Model a: no answer\nModel b: no answer" in backend.last_prompt
+    assert (await selective.run("q?")).escalated
+
+
+@pytest.mark.asyncio
+async def test_same_text_answer_still_counts_as_agreement():
+    backend = MockBackend(default_response="Paris")
+    scorer = SelfConsistencyScorer(Executor(backends={"mock": backend}))
+    assert (await scorer.score(_make_model("a"), "Capital of France?"))[1] is True
 
 
 @pytest.mark.asyncio

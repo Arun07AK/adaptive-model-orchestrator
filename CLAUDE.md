@@ -73,7 +73,7 @@ Provider prefix mapping in `LiteLLMBackend`: `groq/`, `together_ai/`, `cerebras/
 
 - All inference through `InferenceBackend` protocol — never call MLX/LiteLLM directly from pipeline code
 - Tests use `MockBackend` from `tests/conftest.py` with `set_response(model_name, prompt_contains, response, confidence)` — never require actual model downloads
-- `_normalize_answer()` in `cascade.py` strips `<think>` tags, extracts letter or number — used for self/cross-model consistency comparison
+- `_normalize_answer()` in `cascade.py` strips `<think>` tags, extracts the last stated letter or number, and returns `""` when a reply has no answer. `_answers_agree()` compares two replies for the self/cross-model consistency check; two missing answers do not agree
 - Never add Co-Authored-By lines in git commits
 - API retry: 12 attempts, 20-180s backoff for queue/high-traffic errors, 3-36s for rate limits
 - GitHub Pages deployed at `arun07ak.github.io/adaptive-model-orchestrator` (auto-redirects to animation)

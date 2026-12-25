@@ -20,11 +20,15 @@ Answer directly and concisely - do not explain unless required by the question f
 _NUMBER = r'(-?\d+(?:\.\d+)?(?:/\d+)?|(?<![\w.])-?\.\d+)'
 # A small "a" is usually the word, so it only counts when no other word follows it.
 _LETTER = r'([A-Db-d]\b|a(?=[).,:*]|\s*$))'
+_GAVE_UP = r"(?i)^(?:sorry,? )?(?:i'm not sure|i (?:do not|don't|cannot|can't) (?:know|say|tell|determine|answer))"
 
 
 def _normalize_answer(text: str) -> str:
-    """Normalize answer for comparison: strip <think> tags, extract final answer."""
-    text = re.sub(r'<think>[\s\S]*?</think>', '', text).strip()
+    """Normalize answer for comparison: strip <think> tags, extract final answer.
+
+    Returns "" when there is no answer. An unclosed <think> means that the reply was cut off.
+    """
+    text = re.sub(r'<think>[\s\S]*?(?:</think>|\Z)', '', text).strip()
 
     last_line = re.search(r'####\s*' + _NUMBER + r'[^\n]*\Z', text.replace(",", ""))
     if last_line:
@@ -54,7 +58,15 @@ def _normalize_answer(text: str) -> str:
     if fallback_letter is not None:
         return fallback_letter
 
+    if re.search(_GAVE_UP, text.replace("’", "'")):
+        return ""
     return text.strip()[:50].lower()
+
+
+def _answers_agree(first: str, second: str) -> bool:
+    """Two replies agree if they give the same answer. Two missing answers do not agree."""
+    answer = _normalize_answer(first)
+    return answer != "" and answer == _normalize_answer(second)
 
 
 def _extract_explicit_letter_answer(text: str) -> str | None:
@@ -150,7 +162,7 @@ class SelfConsistencyScorer:
         r2 = await self._executor.execute(
             model=model, prompt=prompt, max_tokens=max_tokens, temperature=0.5,
         )
-        return [r1, r2], _normalize_answer(r1.text) == _normalize_answer(r2.text)
+        return [r1, r2], _answers_agree(r1.text, r2.text)
 
 
 class CrossModelConsistencyScorer:
@@ -181,7 +193,7 @@ class CrossModelConsistencyScorer:
         r_b = await self._executor.execute(
             model=model_b, prompt=prompt, max_tokens=max_tokens, temperature=0.0,
         )
-        return [r_a, r_b], _normalize_answer(r_a.text) == _normalize_answer(r_b.text)
+        return [r_a, r_b], _answers_agree(r_a.text, r_b.text)
 
 
 class CrossModelPipeline:
@@ -235,7 +247,7 @@ class CrossModelPipeline:
         # Models disagree - escalate to senior
         self.review_count += 1
         attempts_text = "\n".join(
-            f"Model {attempts[i].model_used}: {_normalize_answer(a.text)}"
+            f"Model {attempts[i].model_used}: {_normalize_answer(a.text) or 'no answer'}"
             for i, a in enumerate(attempts)
         )
         review_prompt = _REVIEW_PROMPT.format(question=prompt, attempts=attempts_text)
@@ -294,7 +306,7 @@ class SelectiveReviewPipeline:
         # Disagree - senior reviews
         self.review_count += 1
         attempts_text = "\n".join(
-            f"Attempt {i+1}: {_normalize_answer(a.text)}" for i, a in enumerate(attempts)
+            f"Attempt {i+1}: {_normalize_answer(a.text) or 'no answer'}" for i, a in enumerate(attempts)
         )
         review_prompt = _REVIEW_PROMPT.format(question=prompt, attempts=attempts_text)
         review = await self._executor.execute(
@@ -379,7 +391,7 @@ class CascadePipeline:
         self.senior_count += 1
         all_attempts = lab_attempts + spec_attempts
         attempts_text = "\n".join(
-            f"Attempt {i+1} ({all_attempts[i].model_used}): {_normalize_answer(a.text)}"
+            f"Attempt {i+1} ({all_attempts[i].model_used}): {_normalize_answer(a.text) or 'no answer'}"
             for i, a in enumerate(all_attempts)
         )
         review_prompt = _REVIEW_PROMPT.format(question=prompt, attempts=attempts_text)
