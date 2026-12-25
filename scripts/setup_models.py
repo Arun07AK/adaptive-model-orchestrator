@@ -16,24 +16,9 @@ sys.path.insert(0, str(Path(__file__).parent.parent))
 
 LOCAL_MODELS = [
     {
-        "name": "Qwen 2.5 1.5B (Router)",
-        "model_id": "mlx-community/Qwen2.5-1.5B-Instruct-4bit",
-        "ram_gb": 1.0,
-    },
-    {
-        "name": "DeepSeek R1 Distill 7B (Math)",
-        "model_id": "mlx-community/DeepSeek-R1-Distill-Qwen-7B-4bit",
-        "ram_gb": 5.0,
-    },
-    {
         "name": "Qwen 2.5 7B (General)",
         "model_id": "mlx-community/Qwen2.5-7B-Instruct-4bit",
         "ram_gb": 5.0,
-    },
-    {
-        "name": "DeepSeek Coder V2 16B (Code)",
-        "model_id": "mlx-community/DeepSeek-Coder-V2-Lite-Instruct-4bit",
-        "ram_gb": 10.0,
     },
 ]
 
