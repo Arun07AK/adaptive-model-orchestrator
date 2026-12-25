@@ -75,7 +75,7 @@ def _extract_explicit_letter_answer(text: str) -> str | None:
         return stripped
 
     # A model can correct itself, so the last stated answer counts.
-    stated = re.findall(
+    stated: list[str] = re.findall(
         r'(?i:answer|choice|option)\s*(?i:is:?|:)\s*\*{0,2}\(?' + _LETTER, text, re.MULTILINE
     )
     if stated:

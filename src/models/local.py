@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import asyncio
 import time
+from typing import Any
 
 from src.types import ExecutionResult, ModelConfig
 
@@ -24,7 +25,7 @@ def mlx_lm_generate(
 ) -> str:
     if _mlx_generate is None:
         raise ImportError("mlx-lm not installed")
-    options = {}
+    options: dict[str, Any] = {}
     if temperature > 0:  # without a sampler mlx-lm always picks the likeliest token
         from mlx_lm.sample_utils import make_sampler
         options["sampler"] = make_sampler(temp=temperature)
