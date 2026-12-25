@@ -122,6 +122,8 @@ The full picture of what was built, in ascending accuracy order:
 | **V3 Cross-Model Consistency** ⭐ | **84%** | **97%** | **97%** | 73% | **Near-ceiling accuracy** |
 | **Expensive: Qwen3-235B alone** | **92%** | **100%** | **97%** | 100% | Upper bound (accuracy ceiling) |
 
+V2-A, V2-B and V3 were measured before a fix to how two answers are compared, and need a rerun.
+
 **Reading the table:** Two configs survive as genuine wins.
 
 - **V2-A (self-consistency)** — cheapest competitive setup. 11% senior calls, 9× cost reduction vs always-use-ceiling. Gives up 14–26 points to the ceiling on MMLU/GSM8K.
@@ -427,7 +429,7 @@ Both achieve the same goal — **make the expensive model rare** — but V2-B pu
 
 ### Key Achievement
 
-Both V2 versions prove the core thesis: you don't need to call the biggest model on every question. You need to call it *selectively*, exactly like real expert teams do. V2-B Cascade uses the Qwen3-235B model on only **6% of queries** while still achieving 90% on GSM8K math — a pattern that's **15× more cost-efficient** than V1's always-on MoA approach.
+Both V2 versions prove the core thesis: you don't need to call the biggest model on every question. You need to call it *selectively*, exactly like real expert teams do. V2-B Cascade uses the Qwen3-235B model on only **7% of queries** (8 of 110) while still achieving 83.3% on GSM8K math. That is about **14× fewer 235B calls** than V1's always-on MoA approach.
 
 ---
 
