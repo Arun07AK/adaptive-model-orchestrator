@@ -18,11 +18,17 @@ Answer directly and concisely - do not explain unless required by the question f
 
 
 _NUMBER = r'(-?\d+(?:\.\d+)?(?:/\d+)?|(?<![\w.])-?\.\d+)'
+# A small "a" is usually the word, so it only counts when no other word follows it.
+_LETTER = r'([A-Db-d]\b|a(?=[).,:*]|\s*$))'
 
 
 def _normalize_answer(text: str) -> str:
     """Normalize answer for comparison: strip <think> tags, extract final answer."""
     text = re.sub(r'<think>[\s\S]*?</think>', '', text).strip()
+
+    last_line = re.search(r'####\s*' + _NUMBER + r'[^\n]*\Z', text.replace(",", ""))
+    if last_line:
+        return _canonical_number(last_line.group(1))
 
     explicit_letter = _extract_explicit_letter_answer(text)
     if explicit_letter is not None:
@@ -52,29 +58,33 @@ def _normalize_answer(text: str) -> str:
 
 
 def _extract_explicit_letter_answer(text: str) -> str | None:
-    upper = text.upper()
-    stripped = upper.strip().rstrip(".").rstrip(")").strip()
+    stripped = text.upper().strip().rstrip(".").rstrip(")").strip()
     if len(stripped) == 1 and stripped in "ABCD":
         return stripped
 
+    # A model can correct itself, so the last stated answer counts.
+    stated = re.findall(
+        r'(?i:answer|choice|option)\s*(?i:is:?|:)\s*\*{0,2}\(?' + _LETTER, text, re.MULTILINE
+    )
+    if stated:
+        return stated[-1].upper()
+
     for pattern in [
-        r'(?:CORRECT ANSWER|FINAL ANSWER|THE ANSWER)\s*(?:IS|:)\s*\*?\*?([A-D])',
-        r'ANSWER\s*(?:IS|:)\s*\*?\*?([A-D])',
-        r'\*\*([A-D])\*\*',
-        r'(?:CHOOSE|SELECT)\s+([A-D])\b',
-        r'(?:OPTION|CHOICE)\s*([A-D])\b',
-        r'^\s*\(?([A-D])[\.\)]',
-        r'^\s*([A-D])\s*$',
+        r'\*\*([A-Da-d])\*\*',
+        r'(?i:choose|select)\s+' + _LETTER,
+        r'(?i:option|choice)\s*' + _LETTER,
+        r'^\s*\(?([A-Da-d])[\.\)]',
+        r'^\s*([A-Da-d])\s*$',
     ]:
-        match = re.search(pattern, upper, re.MULTILINE)
+        match = re.search(pattern, text, re.MULTILINE)
         if match:
-            return match.group(1)
+            return match.group(1).upper()
     return None
 
 
 def _extract_terminal_letter_answer(text: str) -> str | None:
-    match = re.search(r'\b([A-D])\b\s*[\.\)]?\s*$', text.upper())
-    return match.group(1) if match else None
+    match = re.search(r'\b([A-Db-d])\b\s*[\.\)]?\s*$', text)
+    return match.group(1).upper() if match else None
 
 
 def _canonical_number(number: str) -> str:
@@ -97,13 +107,9 @@ def _extract_explicit_number_answer(text: str) -> str | None:
     if hash_match:
         return _canonical_number(hash_match[-1])
 
-    answer_match = re.search(
-        r'(?:the answer is|answer is|answer:|final answer is|final answer:)\s*' + _NUMBER,
-        clean,
-        re.IGNORECASE,
-    )
-    if answer_match:
-        return _canonical_number(answer_match.group(1))
+    stated = re.findall(r'answer\s*(?:is:?|:)[ *$]*' + _NUMBER, clean, re.IGNORECASE)
+    if stated:
+        return _canonical_number(stated[-1])
 
     boxed = re.findall(r'\\boxed\{((?:[^{}]|\{[^{}]*\})+)\}', clean)
     if boxed:
@@ -125,7 +131,7 @@ def _extract_fallback_letter_answer(text: str) -> str | None:
 
 
 def _standalone_letters(text: str) -> list[str]:
-    return re.findall(r'\b([A-D])\b', text.upper())
+    return re.findall(r'\b([A-D])\b', text)
 
 
 class SelfConsistencyScorer:

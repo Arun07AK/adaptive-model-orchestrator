@@ -60,6 +60,32 @@ def test_different_numbers_normalize_to_different_answers(first, second):
     assert _normalize_answer(first) != _normalize_answer(second)
 
 
+@pytest.mark.parametrize("text, answer", [
+    ("The answer is A? No. The answer is C.", "C"),
+    ("First answer: 10. Wait, final answer: 12", "12"),
+    ("First answer: 10. Wait, final answer: **12**, up 2", "12"),
+    ("First answer: 10. Wait, final answer: $1,200, up 2", "1200"),
+    ("Option A costs 5 dollars.\n#### 72", "72"),
+    ("**Answer:**\n1. Buy 3 eggs.\n2. Sell them for 12", "12"),
+])
+def test_normalize_answer_takes_the_last_stated_answer(text, answer):
+    assert _normalize_answer(text) == answer
+
+
+@pytest.mark.parametrize("text, answer", [
+    ("The best choice is B because a cell divides.", "B"),
+    ("I think it is B, since a cell divides here", "B"),
+    ("We choose a variable x.\n#### 72", "72"),
+    ("She buys a cow and a pig. That makes 12 animals", "12"),
+    ("The answer is based on the text: C", "C"),
+    ("The answer is a.", "A"),
+    ("the answer is b because it fits", "B"),
+    ("Final answer is: (D) because 2 > 1", "D"),
+])
+def test_normalize_answer_does_not_read_words_as_options(text, answer):
+    assert _normalize_answer(text) == answer
+
+
 @pytest.mark.asyncio
 async def test_self_consistency_agreement():
     backend = MockBackend(default_response="B", default_confidence=0.9)
