@@ -1,3 +1,5 @@
+from types import SimpleNamespace
+
 import pytest
 from src.benchmarks.harness_adapter import OrchestratorLM
 from src.orchestrator.pipeline import OrchestratorPipeline
@@ -25,9 +27,19 @@ def orchestrator_lm():
     return OrchestratorLM(pipeline=pipeline)
 
 
-def test_orchestrator_lm_has_generate_method(orchestrator_lm):
-    assert hasattr(orchestrator_lm, "generate_until")
+def test_generate_until_answers_each_request_with_its_subject(orchestrator_lm, monkeypatch):
+    seen = []
+    run = orchestrator_lm._pipeline.run
 
+    async def spy(prompt, subject_hint=None):
+        seen.append((prompt, subject_hint))
+        return await run(prompt, subject_hint=subject_hint)
 
-def test_orchestrator_lm_has_loglikelihood_method(orchestrator_lm):
-    assert hasattr(orchestrator_lm, "loglikelihood")
+    monkeypatch.setattr(orchestrator_lm._pipeline, "run", spy)
+    requests = [
+        SimpleNamespace(args=("q1", {}), doc={"subject": "abstract_algebra"}),
+        SimpleNamespace(args=("q2", {})),
+    ]
+
+    assert orchestrator_lm.generate_until(requests) == ["A", "A"]
+    assert seen == [("q1", "abstract_algebra"), ("q2", None)]

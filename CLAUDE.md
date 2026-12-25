@@ -10,7 +10,7 @@ Multi-model LLM orchestration system exploring cost-efficient inference. Routes 
 
 ```bash
 pip install -e ".[dev]"                            # Install with dev deps
-pytest                                             # Run all 81+ tests (asyncio_mode=auto)
+pytest                                             # Run all tests (asyncio_mode=auto)
 pytest tests/test_cascade.py -v                    # Single test file
 ruff check src/ tests/                             # Lint
 ruff format src/ tests/                            # Format

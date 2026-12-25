@@ -506,7 +506,7 @@ scripts/
 ├── quick_bench.py       — Main benchmark CLI (run this)
 ├── setup_models.py      — Download local MLX models
 └── run_benchmarks.py    — lm-eval-harness runner (slower, more rigorous)
-tests/                   — 81 unit + integration tests
+tests/                   — Unit + integration tests
 ```
 
 ---

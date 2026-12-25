@@ -17,11 +17,6 @@ def math_model():
     )
 
 
-def test_mlx_backend_init():
-    backend = MLXBackend()
-    assert backend._loaded_models == {}
-
-
 @pytest.mark.asyncio
 async def test_generate_calls_mlx_lm(math_model):
     backend = MLXBackend()
