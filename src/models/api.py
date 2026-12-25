@@ -18,6 +18,23 @@ _PROVIDER_PREFIX = {
 }
 
 
+def _should_retry(error: BaseException) -> bool:
+    """Retry rate limits (429), an overloaded service (503) and server faults (500)."""
+    status = getattr(error, "status_code", None)
+    if status != 500:
+        return status in (429, 503)
+
+    # litellm also reports a missing key or a dead network as 500. Those have no server reply.
+    import httpx
+
+    cause: BaseException | None = error
+    while cause is not None:
+        if isinstance(cause, httpx.HTTPStatusError):
+            return True
+        cause = cause.__cause__ or cause.__context__
+    return False
+
+
 class LiteLLMBackend:
     def _format_model_id(self, provider: str, model_id: str) -> str:
         prefix = _PROVIDER_PREFIX.get(provider, provider)
@@ -47,16 +64,9 @@ class LiteLLMBackend:
                 )
                 break
             except Exception as e:
-                err = str(e).lower()
-                is_retryable = (
-                    "rate" in err or "limit" in err or "429" in str(e)
-                    or "too many" in err
-                    or "503" in str(e) or "over capacity" in err
-                    or "service unavailable" in err or "internal_server_error" in err
-                    or "500" in str(e)
-                )
-                if is_retryable and attempt < _MAX_RETRIES - 1:
+                if _should_retry(e) and attempt < _MAX_RETRIES - 1:
                     # Longer waits for queue/high-traffic errors (Cerebras burst limits)
+                    err = str(e).lower()
                     is_queue = "queue" in err or "high traffic" in err
                     if is_queue:
                         # Exponential-ish backoff capped at 180s
