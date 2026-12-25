@@ -1,3 +1,6 @@
+import subprocess
+import sys
+
 import pytest
 from unittest.mock import AsyncMock, patch, MagicMock
 from src.models.api import LiteLLMBackend
@@ -56,3 +59,22 @@ async def test_generate_does_not_wait_after_the_last_attempt(groq_model):
 
     assert failing.await_count == 12
     assert sleep.await_count == 11
+
+
+def test_importing_the_backend_does_not_load_litellm(pytestconfig):
+    code = "import sys, src.models.api; sys.exit('litellm' in sys.modules)"
+    subprocess.run([sys.executable, "-c", code], cwd=pytestconfig.rootpath, check=True)
+
+
+@pytest.mark.asyncio
+async def test_litellm_is_loaded_on_the_first_call(groq_model, monkeypatch):
+    response = MagicMock()
+    response.choices[0].message.content = "hi"
+    fake = MagicMock(acompletion=AsyncMock(return_value=response))
+    monkeypatch.setitem(sys.modules, "litellm", fake)
+    monkeypatch.setattr("src.models.api.acompletion", None)
+
+    result = await LiteLLMBackend().generate(model=groq_model, prompt="q")
+
+    assert result.text == "hi"
+    assert fake.acompletion.await_args.kwargs["model"] == "groq/llama-3.3-70b-versatile"

@@ -2,13 +2,11 @@ from __future__ import annotations
 
 import asyncio
 import time
+from typing import Any
 
 from src.types import ExecutionResult, ModelConfig
 
-try:
-    from litellm import acompletion
-except ImportError:
-    acompletion = None
+acompletion: Any = None  # set on first use, because importing litellm takes seconds
 
 _MAX_RETRIES = 12
 
@@ -32,8 +30,9 @@ class LiteLLMBackend:
         max_tokens: int = 256,
         temperature: float = 0.0,
     ) -> ExecutionResult:
+        global acompletion
         if acompletion is None:
-            raise ImportError("litellm not installed")
+            from litellm import acompletion
 
         litellm_model = self._format_model_id(model.provider, model.model_id)
 
