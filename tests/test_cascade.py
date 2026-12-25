@@ -41,6 +41,25 @@ def test_normalize_answer_prefers_final_numeric_answer():
     assert _normalize_answer("Trial 1 gives 5, but corrected total is \\boxed{12}.") == "12"
 
 
+@pytest.mark.parametrize("first, second", [
+    ("The answer is 72.0", "#### 72"),
+    ("#### 1,000.50", "The answer is 1000.5"),
+    ("\\boxed{.5}", "#### 0.5"),
+])
+def test_equal_numbers_normalize_to_the_same_answer(first, second):
+    assert _normalize_answer(first) == _normalize_answer(second)
+
+
+@pytest.mark.parametrize("first, second", [
+    ("The answer is 1/2", "The answer is 1/3"),
+    (r"\boxed{\frac{3}{4}}", r"\boxed{\frac{3}{5}}"),
+    ("#### 720", "#### 72"),
+    ("#### 265252859812191058636308480000001", "#### 265252859812191058636308480000002"),
+])
+def test_different_numbers_normalize_to_different_answers(first, second):
+    assert _normalize_answer(first) != _normalize_answer(second)
+
+
 @pytest.mark.asyncio
 async def test_self_consistency_agreement():
     backend = MockBackend(default_response="B", default_confidence=0.9)

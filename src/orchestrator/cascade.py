@@ -1,6 +1,8 @@
 from __future__ import annotations
 
 import re
+from decimal import Decimal
+
 from src.orchestrator.executor import Executor
 from src.types import ExecutionResult, ModelConfig, OrchestratorResult
 
@@ -13,6 +15,9 @@ Previous attempts:
 
 The previous models gave different answers. Provide the CORRECT answer.
 Answer directly and concisely - do not explain unless required by the question format."""
+
+
+_NUMBER = r'(-?\d+(?:\.\d+)?(?:/\d+)?|(?<![\w.])-?\.\d+)'
 
 
 def _normalize_answer(text: str) -> str:
@@ -72,24 +77,37 @@ def _extract_terminal_letter_answer(text: str) -> str | None:
     return match.group(1) if match else None
 
 
+def _canonical_number(number: str) -> str:
+    """Write equal decimals the same way: 72.0 as 72, .5 as 0.5. Fractions stay as they are."""
+    if "/" in number:
+        return number
+    plain = format(Decimal(number), "f")
+    return plain.rstrip("0").rstrip(".") if "." in plain else plain
+
+
+def _numbers(text: str) -> list[str]:
+    text = re.sub(r'\\d?frac\{(\d+)\}\{(\d+)\}', r'\1/\2', text.replace(",", ""))
+    return [_canonical_number(n) for n in re.findall(_NUMBER, text)]
+
+
 def _extract_explicit_number_answer(text: str) -> str | None:
     clean = text.replace(",", "")
 
-    hash_match = re.findall(r'####\s*(-?\d+(?:\.\d+)?)', clean)
+    hash_match = re.findall(r'####\s*' + _NUMBER, clean)
     if hash_match:
-        return hash_match[-1]
+        return _canonical_number(hash_match[-1])
 
     answer_match = re.search(
-        r'(?:the answer is|answer is|answer:|final answer is|final answer:)\s*(-?\d+(?:\.\d+)?)',
+        r'(?:the answer is|answer is|answer:|final answer is|final answer:)\s*' + _NUMBER,
         clean,
         re.IGNORECASE,
     )
     if answer_match:
-        return answer_match.group(1)
+        return _canonical_number(answer_match.group(1))
 
-    boxed = re.findall(r'\\boxed\{([^}]+)\}', clean)
+    boxed = re.findall(r'\\boxed\{((?:[^{}]|\{[^{}]*\})+)\}', clean)
     if boxed:
-        nums = re.findall(r'-?\d+(?:\.\d+)?', boxed[-1])
+        nums = _numbers(boxed[-1])
         if nums:
             return nums[-1]
 
@@ -97,7 +115,7 @@ def _extract_explicit_number_answer(text: str) -> str | None:
 
 
 def _extract_fallback_number_answer(text: str) -> str | None:
-    nums = re.findall(r'-?\d+(?:\.\d+)?', text.replace(",", ""))
+    nums = _numbers(text)
     return nums[-1] if nums else None
 
 
