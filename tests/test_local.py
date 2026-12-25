@@ -1,3 +1,6 @@
+import sys
+from types import SimpleNamespace
+
 import pytest
 from unittest.mock import MagicMock, patch
 from src.models.local import MLXBackend
@@ -48,3 +51,23 @@ async def test_generate_caches_loaded_model(math_model):
             await backend.generate(model=math_model, prompt="q2", max_tokens=10)
 
     load_mock.assert_called_once()
+
+
+@pytest.mark.asyncio
+async def test_temperature_reaches_the_sampler(math_model, monkeypatch):
+    sample_utils = SimpleNamespace(make_sampler=lambda temp: f"sampler at {temp}")
+    monkeypatch.setitem(sys.modules, "mlx_lm", SimpleNamespace(sample_utils=sample_utils))
+    monkeypatch.setitem(sys.modules, "mlx_lm.sample_utils", sample_utils)
+    monkeypatch.setattr("src.models.local._mlx_load", lambda model_id: ("model", "tokenizer"))
+    calls = []
+
+    def fake_generate(model, tokenizer, prompt, max_tokens, sampler=None):
+        calls.append(sampler)
+        return "42"
+
+    monkeypatch.setattr("src.models.local._mlx_generate", fake_generate)
+    backend = MLXBackend()
+    await backend.generate(model=math_model, prompt="q", temperature=0.0)
+    await backend.generate(model=math_model, prompt="q", temperature=0.5)
+
+    assert calls == [None, "sampler at 0.5"]
