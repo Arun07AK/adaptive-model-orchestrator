@@ -53,8 +53,8 @@ class LiteLLMBackend:
 
         litellm_model = self._format_model_id(model.provider, model.model_id)
 
-        start = time.perf_counter()
         for attempt in range(_MAX_RETRIES):
+            start = time.perf_counter()  # per attempt, so that latency leaves out the waits
             try:
                 response = await acompletion(
                     model=litellm_model,

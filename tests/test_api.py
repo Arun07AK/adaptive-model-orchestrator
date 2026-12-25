@@ -108,6 +108,31 @@ async def test_temporary_errors_are_retried_whatever_they_say(groq_model, status
     assert result.text == "hi"
 
 
+@pytest.mark.asyncio
+async def test_latency_does_not_include_retry_waits(groq_model):
+    response = MagicMock()
+    response.choices[0].message.content = "hi"
+    clock = [100.0]
+
+    async def sleep(seconds):
+        clock[0] += seconds
+
+    async def call(**kwargs):
+        clock[0] += 0.5
+        if clock[0] < 103:
+            raise ApiError(429)
+        return response
+
+    with (
+        patch("src.models.api.acompletion", call),
+        patch("src.models.api.asyncio.sleep", sleep),
+        patch("src.models.api.time.perf_counter", lambda: clock[0]),
+    ):
+        result = await LiteLLMBackend().generate(model=groq_model, prompt="q")
+
+    assert result.latency_ms == pytest.approx(500)
+
+
 def test_importing_the_backend_does_not_load_litellm(pytestconfig):
     code = "import sys, src.models.api; sys.exit('litellm' in sys.modules)"
     subprocess.run([sys.executable, "-c", code], cwd=pytestconfig.rootpath, check=True)
