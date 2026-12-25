@@ -1,3 +1,4 @@
+from scripts.setup_models import LOCAL_MODELS
 from src.types import Domain, CostTier, ModelConfig
 from src.models.registry import ModelRegistry
 
@@ -52,3 +53,8 @@ def test_local_models_have_ram_estimate():
     for model in registry.all_models():
         if model.cost_tier == CostTier.LOCAL:
             assert model.ram_gb > 0, f"Local model {model.name} missing ram_gb"
+
+
+def test_setup_script_downloads_exactly_the_local_models_in_use():
+    local_ids = {m.model_id for m in ModelRegistry().all_models() if m.provider == "mlx"}
+    assert {m["model_id"] for m in LOCAL_MODELS} == local_ids

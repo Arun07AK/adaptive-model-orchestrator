@@ -122,6 +122,8 @@ The full picture of what was built, in ascending accuracy order:
 | **V3 Cross-Model Consistency** ⭐ | **84%** | **97%** | **97%** | 73% | **Near-ceiling accuracy** |
 | **Expensive: Qwen3-235B alone** | **92%** | **100%** | **97%** | 100% | Upper bound (accuracy ceiling) |
 
+V2-A, V2-B and V3 were measured before a fix to how two answers are compared. They cannot be rerun with the same models: Groq and Cerebras have switched those off (see [Models Used](#models-used-all-free-tier)).
+
 **Reading the table:** Two configs survive as genuine wins.
 
 - **V2-A (self-consistency)** — cheapest competitive setup. 11% senior calls, 9× cost reduction vs always-use-ceiling. Gives up 14–26 points to the ceiling on MMLU/GSM8K.
@@ -427,7 +429,7 @@ Both achieve the same goal — **make the expensive model rare** — but V2-B pu
 
 ### Key Achievement
 
-Both V2 versions prove the core thesis: you don't need to call the biggest model on every question. You need to call it *selectively*, exactly like real expert teams do. V2-B Cascade uses the Qwen3-235B model on only **6% of queries** while still achieving 90% on GSM8K math — a pattern that's **15× more cost-efficient** than V1's always-on MoA approach.
+Both V2 versions prove the core thesis: you don't need to call the biggest model on every question. You need to call it *selectively*, exactly like real expert teams do. V2-B Cascade uses the Qwen3-235B model on only **7% of queries** (8 of 110) while still achieving 83.3% on GSM8K math. That is about **14× fewer 235B calls** than V1's always-on MoA approach.
 
 ---
 
@@ -453,7 +455,7 @@ echo 'CEREBRAS_API_KEY=your_key' >> .env
 # 3. Download local models (only needed for baseline config)
 python scripts/setup_models.py
 
-# 4. Run any benchmark configuration
+# 4. Run a benchmark configuration. All but "single" need the models under "Models Used"
 python scripts/quick_bench.py --config single        # Baseline
 python scripts/quick_bench.py --config orchestrated  # V1 routing
 python scripts/quick_bench.py --config moa           # V1 MoA
@@ -477,6 +479,8 @@ open src/dashboard/index.html
 | Specialist (code) | Llama-4-Scout-17B | Groq | Shared |
 | Specialist (general) | Llama-3.3-70B | Groq | 100K TPD |
 | Senior reviewer | Qwen3-235B | Cerebras | 1M TPD |
+
+**These five models are no longer available to normal accounts.** [Cerebras](https://inference-docs.cerebras.ai/support/deprecation) switched off Qwen3-235B on 27 May 2026. [Groq](https://console.groq.com/docs/deprecations) switched off Qwen3-32B and Llama-4-Scout on 17 July, and both Llama 3 models on 16 August. Until `src/models/registry.py` names current models, only the local baseline (`--config single`) runs.
 
 **Total cost for all experiments: $0.**
 
@@ -506,7 +510,7 @@ scripts/
 ├── quick_bench.py       — Main benchmark CLI (run this)
 ├── setup_models.py      — Download local MLX models
 └── run_benchmarks.py    — lm-eval-harness runner (slower, more rigorous)
-tests/                   — 81 unit + integration tests
+tests/                   — Unit + integration tests
 ```
 
 ---

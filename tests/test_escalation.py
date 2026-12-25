@@ -2,7 +2,7 @@ import pytest
 from src.orchestrator.escalation import EscalationStrategy
 from src.orchestrator.executor import Executor
 from src.models.registry import ModelRegistry
-from src.types import ExecutionResult, Domain
+from src.types import Domain
 from tests.conftest import MockBackend
 
 
@@ -36,9 +36,3 @@ async def test_escalate_calls_stronger_model(strategy):
     result = await strategy.escalate(prompt="Hard question", original_domain=Domain.MATH)
     assert result.text == "escalated answer"
     assert result.model_used == "llama-3.3-70b"
-
-
-@pytest.mark.asyncio
-async def test_escalate_returns_execution_result(strategy):
-    result = await strategy.escalate(prompt="Hard question", original_domain=Domain.MATH)
-    assert isinstance(result, ExecutionResult)

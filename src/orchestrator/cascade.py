@@ -1,6 +1,8 @@
 from __future__ import annotations
 
 import re
+from decimal import Decimal
+
 from src.orchestrator.executor import Executor
 from src.types import ExecutionResult, ModelConfig, OrchestratorResult
 
@@ -15,18 +17,133 @@ The previous models gave different answers. Provide the CORRECT answer.
 Answer directly and concisely - do not explain unless required by the question format."""
 
 
+_NUMBER = r'(-?\d+(?:\.\d+)?(?:/\d+)?|(?<![\w.])-?\.\d+)'
+# A small "a" is usually the word, so it only counts when no other word follows it.
+_LETTER = r'([A-Db-d]\b|a(?=[).,:*]|\s*$))'
+_GAVE_UP = r"(?i)^(?:sorry,? )?(?:i'm not sure|i (?:do not|don't|cannot|can't) (?:know|say|tell|determine|answer))"
+
+
 def _normalize_answer(text: str) -> str:
-    """Normalize answer for comparison: strip <think> tags, extract letter/number."""
-    text = re.sub(r'<think>[\s\S]*?</think>', '', text).strip()
-    # Try to find a letter answer first
-    letter = re.search(r'\b([A-D])\b', text.upper())
-    if letter:
-        return letter.group(1)
-    # Try a number
-    num = re.search(r'-?\d+(?:\.\d+)?', text.replace(",", ""))
-    if num:
-        return num.group(0)
+    """Normalize answer for comparison: strip <think> tags, extract final answer.
+
+    Returns "" when there is no answer. An unclosed <think> means that the reply was cut off.
+    """
+    text = re.sub(r'<think>[\s\S]*?(?:</think>|\Z)', '', text).strip()
+
+    last_line = re.search(r'####\s*' + _NUMBER + r'[^\n]*\Z', text.replace(",", ""))
+    if last_line:
+        return _canonical_number(last_line.group(1))
+
+    explicit_letter = _extract_explicit_letter_answer(text)
+    if explicit_letter is not None:
+        return explicit_letter
+
+    explicit_number = _extract_explicit_number_answer(text)
+    if explicit_number is not None:
+        return explicit_number
+
+    terminal_letter = _extract_terminal_letter_answer(text)
+    if terminal_letter is not None:
+        return terminal_letter
+
+    fallback_number = _extract_fallback_number_answer(text)
+    fallback_letter = _extract_fallback_letter_answer(text)
+
+    if fallback_number is not None and fallback_letter is not None:
+        # Avoid treating the article "A" in numeric answers like "A total of 12"
+        # as an MCQ answer, while preserving common elimination-style MCQ prose.
+        return fallback_letter if len(_standalone_letters(text)) > 1 else fallback_number
+    if fallback_number is not None:
+        return fallback_number
+    if fallback_letter is not None:
+        return fallback_letter
+
+    if re.search(_GAVE_UP, text.replace("’", "'")):
+        return ""
     return text.strip()[:50].lower()
+
+
+def _answers_agree(first: str, second: str) -> bool:
+    """Two replies agree if they give the same answer. Two missing answers do not agree."""
+    answer = _normalize_answer(first)
+    return answer != "" and answer == _normalize_answer(second)
+
+
+def _extract_explicit_letter_answer(text: str) -> str | None:
+    stripped = text.upper().strip().rstrip(".").rstrip(")").strip()
+    if len(stripped) == 1 and stripped in "ABCD":
+        return stripped
+
+    # A model can correct itself, so the last stated answer counts.
+    stated: list[str] = re.findall(
+        r'(?i:answer|choice|option)\s*(?i:is:?|:)\s*\*{0,2}\(?' + _LETTER, text, re.MULTILINE
+    )
+    if stated:
+        return stated[-1].upper()
+
+    for pattern in [
+        r'\*\*([A-Da-d])\*\*',
+        r'(?i:choose|select)\s+' + _LETTER,
+        r'(?i:option|choice)\s*' + _LETTER,
+        r'^\s*\(?([A-Da-d])[\.\)]',
+        r'^\s*([A-Da-d])\s*$',
+    ]:
+        match = re.search(pattern, text, re.MULTILINE)
+        if match:
+            return match.group(1).upper()
+    return None
+
+
+def _extract_terminal_letter_answer(text: str) -> str | None:
+    match = re.search(r'\b([A-Db-d])\b\s*[\.\)]?\s*$', text)
+    return match.group(1).upper() if match else None
+
+
+def _canonical_number(number: str) -> str:
+    """Write equal decimals the same way: 72.0 as 72, .5 as 0.5. Fractions stay as they are."""
+    if "/" in number:
+        return number
+    plain = format(Decimal(number), "f")
+    return plain.rstrip("0").rstrip(".") if "." in plain else plain
+
+
+def _numbers(text: str) -> list[str]:
+    text = re.sub(r'\\d?frac\{(\d+)\}\{(\d+)\}', r'\1/\2', text.replace(",", ""))
+    return [_canonical_number(n) for n in re.findall(_NUMBER, text)]
+
+
+def _extract_explicit_number_answer(text: str) -> str | None:
+    clean = text.replace(",", "")
+
+    hash_match = re.findall(r'####\s*' + _NUMBER, clean)
+    if hash_match:
+        return _canonical_number(hash_match[-1])
+
+    stated = re.findall(r'answer\s*(?:is:?|:)[ *$]*' + _NUMBER, clean, re.IGNORECASE)
+    if stated:
+        return _canonical_number(stated[-1])
+
+    boxed = re.findall(r'\\boxed\{((?:[^{}]|\{[^{}]*\})+)\}', clean)
+    if boxed:
+        nums = _numbers(boxed[-1])
+        if nums:
+            return nums[-1]
+
+    return None
+
+
+def _extract_fallback_number_answer(text: str) -> str | None:
+    nums = _numbers(text)
+    return nums[-1] if nums else None
+
+
+def _extract_fallback_letter_answer(text: str) -> str | None:
+    letters = _standalone_letters(text)
+    return letters[-1] if letters else None
+
+
+def _standalone_letters(text: str) -> list[str]:
+    return re.findall(r'\b([A-D])\b', text)
 
 
 class SelfConsistencyScorer:
@@ -45,7 +162,7 @@ class SelfConsistencyScorer:
         r2 = await self._executor.execute(
             model=model, prompt=prompt, max_tokens=max_tokens, temperature=0.5,
         )
-        return [r1, r2], _normalize_answer(r1.text) == _normalize_answer(r2.text)
+        return [r1, r2], _answers_agree(r1.text, r2.text)
 
 
 class CrossModelConsistencyScorer:
@@ -76,7 +193,7 @@ class CrossModelConsistencyScorer:
         r_b = await self._executor.execute(
             model=model_b, prompt=prompt, max_tokens=max_tokens, temperature=0.0,
         )
-        return [r_a, r_b], _normalize_answer(r_a.text) == _normalize_answer(r_b.text)
+        return [r_a, r_b], _answers_agree(r_a.text, r_b.text)
 
 
 class CrossModelPipeline:
@@ -130,7 +247,7 @@ class CrossModelPipeline:
         # Models disagree - escalate to senior
         self.review_count += 1
         attempts_text = "\n".join(
-            f"Model {attempts[i].model_used}: {_normalize_answer(a.text)}"
+            f"Model {attempts[i].model_used}: {_normalize_answer(a.text) or 'no answer'}"
             for i, a in enumerate(attempts)
         )
         review_prompt = _REVIEW_PROMPT.format(question=prompt, attempts=attempts_text)
@@ -189,7 +306,7 @@ class SelectiveReviewPipeline:
         # Disagree - senior reviews
         self.review_count += 1
         attempts_text = "\n".join(
-            f"Attempt {i+1}: {_normalize_answer(a.text)}" for i, a in enumerate(attempts)
+            f"Attempt {i+1}: {_normalize_answer(a.text) or 'no answer'}" for i, a in enumerate(attempts)
         )
         review_prompt = _REVIEW_PROMPT.format(question=prompt, attempts=attempts_text)
         review = await self._executor.execute(
@@ -249,13 +366,13 @@ class CascadePipeline:
             )
 
         # Tier 2: Specialist
-        self.specialist_count += 1
         specialist = self._select_specialist(analysis.domain)
         if specialist.name == self._laborer.name:
-            # Skip if specialist == laborer
-            spec_attempts = lab_attempts
-            spec_consistent = lab_consistent
+            # Skip the tier entirely when no distinct specialist is available.
+            spec_attempts: list[ExecutionResult] = []
+            spec_consistent = False
         else:
+            self.specialist_count += 1
             spec_attempts, spec_consistent = await self._scorer.score(
                 specialist, prompt, max_tokens,
             )
@@ -274,7 +391,7 @@ class CascadePipeline:
         self.senior_count += 1
         all_attempts = lab_attempts + spec_attempts
         attempts_text = "\n".join(
-            f"Attempt {i+1} ({all_attempts[i].model_used}): {_normalize_answer(a.text)}"
+            f"Attempt {i+1} ({all_attempts[i].model_used}): {_normalize_answer(a.text) or 'no answer'}"
             for i, a in enumerate(all_attempts)
         )
         review_prompt = _REVIEW_PROMPT.format(question=prompt, attempts=attempts_text)
@@ -282,9 +399,14 @@ class CascadePipeline:
             model=self._senior, prompt=review_prompt, max_tokens=max_tokens,
         )
         total_latency = sum(a.latency_ms for a in all_attempts) + review.latency_ms
+        model_used = (
+            f"{self._laborer.name} -> {self._senior.name}"
+            if not spec_attempts
+            else f"{self._laborer.name} -> {specialist.name} -> {self._senior.name}"
+        )
         return OrchestratorResult(
             text=review.text,
-            model_used=f"{self._laborer.name} -> {specialist.name} -> {self._senior.name}",
+            model_used=model_used,
             escalated=True,
             escalation_model=self._senior.name,
             total_latency_ms=total_latency,

@@ -35,13 +35,13 @@ async def test_pipeline_math_question(pipeline):
 @pytest.mark.asyncio
 async def test_pipeline_code_question(pipeline):
     result = await pipeline.run("Write a Python function to sort a list")
-    assert isinstance(result, OrchestratorResult)
+    assert result.model_used == "llama-4-scout-17b"
 
 
 @pytest.mark.asyncio
 async def test_pipeline_general_question(pipeline):
     result = await pipeline.run("What is the capital of France?")
-    assert isinstance(result, OrchestratorResult)
+    assert result.model_used == "qwen2.5-7b"
 
 
 @pytest.mark.asyncio
@@ -81,7 +81,6 @@ async def test_pipeline_no_escalation_when_disabled():
 @pytest.mark.asyncio
 async def test_pipeline_with_subject_hint(pipeline):
     result = await pipeline.run(
-        "Which element has atomic number 6?",
-        subject_hint="college_chemistry",
+        "Which element has atomic number 6?", subject_hint="abstract_algebra"
     )
-    assert isinstance(result, OrchestratorResult)
+    assert result.model_used == "qwen3-32b"

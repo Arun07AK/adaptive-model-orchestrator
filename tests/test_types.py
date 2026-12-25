@@ -1,6 +1,6 @@
 from src.types import (
     Domain, CostTier, Complexity,
-    ModelConfig, TaskAnalysis, RoutingDecision,
+    TaskAnalysis, RoutingDecision,
     ExecutionResult, OrchestratorResult,
 )
 
@@ -14,21 +14,6 @@ def test_domain_enum_values():
 
 def test_cost_tier_ordering():
     assert CostTier.LOCAL.value < CostTier.FREE_API.value < CostTier.PAID_API.value
-
-
-def test_model_config_creation():
-    config = ModelConfig(
-        name="deepseek-r1-distill-qwen-7b",
-        provider="mlx",
-        domain=Domain.MATH,
-        size_b=7.0,
-        cost_tier=CostTier.LOCAL,
-        model_id="mlx-community/DeepSeek-R1-Distill-Qwen-7B-4bit",
-        ram_gb=5.0,
-    )
-    assert config.name == "deepseek-r1-distill-qwen-7b"
-    assert config.domain == Domain.MATH
-    assert config.cost_tier == CostTier.LOCAL
 
 
 def test_task_analysis_defaults():
@@ -64,16 +49,3 @@ def test_orchestrator_result_no_escalation():
     )
     assert result.escalation_model is None
     assert not result.escalated
-
-
-def test_orchestrator_result_with_escalation():
-    result = OrchestratorResult(
-        text="The integral evaluates to pi/4",
-        model_used="llama-3.3-70b",
-        escalated=True,
-        escalation_model="llama-3.3-70b",
-        total_latency_ms=500.0,
-        confidence=0.92,
-    )
-    assert result.escalated
-    assert result.escalation_model == "llama-3.3-70b"

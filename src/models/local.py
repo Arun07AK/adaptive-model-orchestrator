@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import asyncio
 import time
+from typing import Any
 
 from src.types import ExecutionResult, ModelConfig
 
@@ -19,10 +20,16 @@ def mlx_lm_load(model_id: str) -> tuple:
     return _mlx_load(model_id)
 
 
-def mlx_lm_generate(model, tokenizer, prompt: str, max_tokens: int) -> str:
+def mlx_lm_generate(
+    model, tokenizer, prompt: str, max_tokens: int, temperature: float = 0.0
+) -> str:
     if _mlx_generate is None:
         raise ImportError("mlx-lm not installed")
-    return _mlx_generate(model, tokenizer, prompt=prompt, max_tokens=max_tokens)
+    options: dict[str, Any] = {}
+    if temperature > 0:  # without a sampler mlx-lm always picks the likeliest token
+        from mlx_lm.sample_utils import make_sampler
+        options["sampler"] = make_sampler(temp=temperature)
+    return _mlx_generate(model, tokenizer, prompt=prompt, max_tokens=max_tokens, **options)
 
 
 class MLXBackend:
@@ -55,7 +62,7 @@ class MLXBackend:
 
         start = time.perf_counter()
         text = await asyncio.to_thread(
-            mlx_lm_generate, mlx_model, tokenizer, prompt, max_tokens
+            mlx_lm_generate, mlx_model, tokenizer, prompt, max_tokens, temperature
         )
         elapsed_ms = (time.perf_counter() - start) * 1000
 

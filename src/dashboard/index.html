@@ -122,18 +122,21 @@ function renderIfReady() {
   renderNarrative();
 }
 
+// Accuracy in percent, or null if the file has no result for this benchmark.
 function getAccuracy(config, benchmark) {
-  const data = state[config];
-  if (!data || !data[benchmark]) return 0;
-  const results = data[benchmark];
-  const key = Object.keys(results).find(k => k.includes('acc'));
-  return key ? (results[key] * 100) : 0;
+  const results = state[config]?.benchmarks?.[benchmark];
+  if (!results) return null;
+  // quick_bench.py writes the figures here, run_benchmarks.py one level down, under the task name
+  const figures = results[benchmark === 'math' ? 'minerva_math' : benchmark] ?? results;
+  const key = Object.keys(figures).find(k => /^(accuracy$|acc,|exact_match,|pass@1)/.test(k));
+  return key ? figures[key] * 100 : null;
 }
 
 function renderCharts() {
   const grid = document.getElementById('charts-grid');
   grid.innerHTML = '';
   for (const bench of BENCHMARKS) {
+    if (Object.keys(state).every(config => getAccuracy(config, bench) === null)) continue;
     const card = document.createElement('div');
     card.className = 'card';
     card.innerHTML = '<h2>' + bench.toUpperCase() + '</h2><div class="bar-chart">'
@@ -147,7 +150,7 @@ function renderCharts() {
 
 function renderBar(label, config, benchmark) {
   const acc = getAccuracy(config, benchmark);
-  if (!state[config]) return '';
+  if (acc === null) return '';
   return '<div class="bar-row config-' + config + '">'
     + '<span class="bar-label">' + label + '</span>'
     + '<div class="bar-track">'
@@ -158,16 +161,18 @@ function renderBar(label, config, benchmark) {
 
 function renderNarrative() {
   const el = document.getElementById('narrative');
-  if (!state.single || !state.orchestrated) {
+  // Only benchmarks that both files have can be compared
+  const shared = BENCHMARKS.filter(b => getAccuracy('single', b) !== null && getAccuracy('orchestrated', b) !== null);
+  if (shared.length === 0) {
     el.textContent = 'Upload more result files to see the comparison narrative.';
     return;
   }
-  const singleAvg = BENCHMARKS.reduce((s, b) => s + getAccuracy('single', b), 0) / BENCHMARKS.length;
-  const orchAvg = BENCHMARKS.reduce((s, b) => s + getAccuracy('orchestrated', b), 0) / BENCHMARKS.length;
+  const singleAvg = shared.reduce((s, b) => s + getAccuracy('single', b), 0) / shared.length;
+  const orchAvg = shared.reduce((s, b) => s + getAccuracy('orchestrated', b), 0) / shared.length;
   const diff = orchAvg - singleAvg;
   el.innerHTML = 'Smart routing achieved <strong>' + orchAvg.toFixed(1) + '%</strong> average accuracy vs <strong>'
-    + singleAvg.toFixed(1) + '%</strong> for the single model baseline — a <strong>+'
-    + diff.toFixed(1) + ' point</strong> improvement at zero additional cost.';
+    + singleAvg.toFixed(1) + '%</strong> for the single model baseline — a <strong>'
+    + (diff < 0 ? '' : '+') + diff.toFixed(1) + ' point</strong> difference at zero additional cost.';
 }
 </script>
 </body>
